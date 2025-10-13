@@ -1,47 +1,38 @@
+// db/migrate.go
 package db
 
 import (
-	"context"
 	"database/sql"
-	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"sort"
-	"time"
 )
 
-func Migrate(dir string) {
-	entries := []string{}
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && filepath.Ext(path) == ".sql" {
-			entries = append(entries, path)
-		}
-		return nil
-	})
-	sort.Strings(entries)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	tx, err := DB.BeginTx(ctx, &sql.TxOptions{})
+func Migrate(d *sql.DB, dir string) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		log.Fatal("begin migrate:", err)
+		return err
 	}
 
-	for _, p := range entries {
-		b, err := os.ReadFile(p)
+	// sort by filename to run in order: 001_..., 002_..., etc.
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		// only run .sql files
+		if filepath.Ext(e.Name()) != ".sql" {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		b, err := os.ReadFile(path)
 		if err != nil {
-			_ = tx.Rollback()
-			log.Fatalf("read %s: %v", p, err)
+			return err
 		}
-		if _, err := tx.ExecContext(ctx, string(b)); err != nil {
-			_ = tx.Rollback()
-			log.Fatalf("exec %s: %v", p, err)
+		if _, err := d.Exec(string(b)); err != nil {
+			return err
 		}
 	}
-
-	if err := tx.Commit(); err != nil {
-		log.Fatal("commit migrate:", err)
-	}
+	return nil
 }

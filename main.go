@@ -2,36 +2,50 @@ package main
 
 import (
 	"log"
-	"net/http"
-	"time"
+	"os"
+	"path/filepath"
 
-	"go-server/db"
-	"go-server/user"
+	"database/sql"
+
+	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/gin-gonic/gin"
+
+	"go-server/db"   // adjust module path as needed
+	"go-server/user" // adjust module path as needed
 )
 
-func main() {
-	db.Init()
-	db.Migrate("migrations")
+func openDB(dsn string) *sql.DB {
+	d, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return d
+}
 
-	store := user.NewStore(db.DB)
-	svc := user.NewService(store)
+func main() {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		dsn = "file:app.db?_foreign_keys=on"
+	}
+
+	d := openDB(dsn)
+	defer d.Close()
+
+	// run migrations
+	wd, _ := os.Getwd()
+	if err := db.Migrate(d, filepath.Join(wd, "migrations")); err != nil {
+		log.Fatal(err)
+	}
+
+	store := user.NewStore(d)
+	issuer := user.NewOpaqueTokenIssuer()
+	svc := user.NewService(store, issuer)
 
 	r := gin.Default()
-
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"ok": true})
-	})
-
 	user.RegisterRoutes(r, svc)
 
-	s := &http.Server{
-		Addr:         ":8080",
-		Handler:      r,
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 10 * time.Second,
+	if err := r.Run(":8080"); err != nil {
+		log.Fatal(err)
 	}
-	log.Println("listening on http://localhost:8080")
-	log.Fatal(s.ListenAndServe())
 }

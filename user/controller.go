@@ -22,6 +22,7 @@ func RegisterRoutes(r *gin.Engine, svc *Service) {
 		defer cancel()
 		u, err := svc.CreateUser(ctx, &in)
 		if err != nil {
+			// map unique constraint to 409 if you like
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -72,5 +73,27 @@ func RegisterRoutes(r *gin.Engine, svc *Service) {
 			return
 		}
 		c.Status(http.StatusNoContent)
+	})
+
+	// AUTH
+	auth := r.Group("/auth")
+	auth.POST("/login", func(c *gin.Context) {
+		var in LoginReq
+		if err := c.ShouldBindJSON(&in); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		u, token, err := svc.Authenticate(ctx, in.Email, in.Password)
+		if err == ErrInvalidCredentials {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
+			return
+		}
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "auth error"})
+			return
+		}
+		c.JSON(http.StatusOK, LoginResp{Token: token, UserID: u.ID})
 	})
 }

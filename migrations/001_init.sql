@@ -1,7 +1,8 @@
 CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY,
+  id TEXT PRIMARY KEY,              -- UUID
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  password_hash TEXT NOT NULL,      -- <— must exist
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL
 );

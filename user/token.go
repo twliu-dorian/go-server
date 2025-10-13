@@ -1,29 +1,22 @@
 package user
 
 import (
-	"time"
-
-	"github.com/golang-jwt/jwt/v5"
+	"crypto/rand"
+	"encoding/base64"
 )
 
-var jwtKey = []byte("your-secret-key") // use env var in production
-
-func GenerateJWT(u *User) (string, error) {
-	claims := jwt.MapClaims{
-		"user_id": u.ID,
-		"email":   u.Email,
-		"exp":     time.Now().Add(24 * time.Hour).Unix(),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(jwtKey)
+type TokenIssuer interface {
+	Issue(userID string) (string, error)
 }
 
-func ParseJWT(tokenStr string) (jwt.MapClaims, error) {
-	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-		return jwtKey, nil
-	})
-	if err != nil || !token.Valid {
-		return nil, err
+type OpaqueTokenIssuer struct{}
+
+func NewOpaqueTokenIssuer() *OpaqueTokenIssuer { return &OpaqueTokenIssuer{} }
+
+func (i *OpaqueTokenIssuer) Issue(_ string) (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
 	}
-	return token.Claims.(jwt.MapClaims), nil
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
