@@ -62,17 +62,10 @@ func (s *Service) DeleteUser(ctx context.Context, id string) (bool, error) {
 	return s.store.DeleteUser(ctx, id)
 }
 
+// Fill in the function
+// The function returns the authenticated user, the corresponding string and the error message (if any)
 func (s *Service) Authenticate(ctx context.Context, email, password string) (*User, string, error) {
 	u, err := s.store.GetUserByEmail(ctx, email)
-	if err != nil || u == nil {
-		return nil, "", ErrInvalidCredentials
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
-		return nil, "", ErrInvalidCredentials
-	}
-	tok, err := s.tokens.Issue(u.ID)
-	if err != nil {
-		return nil, "", err
-	}
-	return u, tok, nil
+
+	return u, "", nil
 }
